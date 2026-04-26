@@ -1,0 +1,40 @@
+mod commands;
+mod connectors;
+mod db;
+mod error;
+mod indexing;
+mod search;
+
+use db::init_db;
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let pool = tauri::async_runtime::block_on(init_db())?;
+            app.manage(pool);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::storage::list_storage_units,
+            commands::storage::create_storage_unit,
+            commands::storage::update_storage_unit,
+            commands::storage::delete_storage_unit,
+            commands::storage::get_excluded_paths,
+            commands::storage::add_excluded_path,
+            commands::storage::remove_excluded_path,
+            commands::indexing::start_indexing,
+            commands::search::search_files,
+            commands::search::get_recent_files,
+            commands::search::get_folder_children,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+fn main() {
+    run();
+}

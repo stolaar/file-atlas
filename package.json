@@ -1,0 +1,20 @@
+{
+  "name": "file-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"cd apps/backend && tauri dev\" \"yarn workspace ui dev\"",
+    "build": "yarn workspace ui build && cd apps/backend && cargo tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/plugin-cli": "2.4.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.10.1",
+    "concurrently": "9.2.1"
+  }
+}
