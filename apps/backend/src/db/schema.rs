@@ -19,9 +19,11 @@ pub async fn init_db() -> Result<Pool<Sqlite>> {
 }
 
 async fn run_migrations(pool: &Pool<Sqlite>) -> Result<()> {
-    let migration_sql = include_str!("../../migrations/001_initial_schema.sql");
+    let result = sqlx::migrate!("./migrations").run(pool).await;
 
-    sqlx::raw_sql(migration_sql).execute(pool).await?;
-
+    match result {
+        Ok(_) => println!("Migrations are done"),
+        Err(e) => eprintln!("Failed to execute migration {}", e),
+    }
     Ok(())
 }

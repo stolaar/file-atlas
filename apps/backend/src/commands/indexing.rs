@@ -1,6 +1,7 @@
 use tauri::{State, Window};
 use sqlx::{Pool, Sqlite};
-use crate::connectors::LocalConnector;
+use crate::connectors::create_connector;
+use crate::db::storage_units;
 use crate::indexing;
 use crate::error::Result;
 
@@ -10,13 +11,19 @@ pub async fn start_indexing(
     storage_unit_id: i64,
     window: Window,
 ) -> Result<()> {
-    let connector = Box::new(LocalConnector::new());
-    let pool = pool.inner().clone();
+    let pool_clone = pool.inner().clone();
 
-    println!("start indexing using connect ");
+    let storage_unit = storage_units::get_storage_unit(&pool_clone, storage_unit_id).await?;
+
+    let connector = create_connector(
+        &storage_unit.connector_type,
+        &storage_unit.config,
+        &storage_unit.root_path,
+        &pool_clone,
+    ).await?;
 
     tokio::spawn(async move {
-        if let Err(e) = indexing::index_storage_unit(&pool, storage_unit_id, connector, window).await {
+        if let Err(e) = indexing::index_storage_unit(&pool_clone, storage_unit_id, connector, window).await {
             eprintln!("Indexing error: {}", e);
         }
     });

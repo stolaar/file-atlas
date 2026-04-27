@@ -4,6 +4,7 @@
   "description": "Default permissions for the application",
   "windows": ["*"],
   "permissions": [
+    "dialog:default",
     "dialog:allow-open",
     "dialog:allow-save",
     "core:default",
@@ -11,6 +12,10 @@
   {
       "identifier": "opener:allow-open-path",
       "allow": [ { "path": "**" }  ]
-
-    }  ]
+    },
+  {
+  "identifier": "opener:allow-open-url",
+  "allow": [{ "url": "https://*://*" }]
+  }
+  ]
 }

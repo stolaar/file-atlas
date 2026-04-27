@@ -38,6 +38,21 @@ pub enum AppError {
     #[error("Unknown error: {0}")]
     #[allow(dead_code)]
     Unknown(String),
+
+    #[error("Authentication error: {0}")]
+    AuthError(String),
+
+    #[error("Encryption error: {0}")]
+    EncryptionError(String),
+
+    #[error("Decryption error: {0}")]
+    DecryptionError(String),
+
+    #[error("Network error: {0}")]
+    NetworkError(String),
+
+    #[error("Serialization error: {0}")]
+    SerializationError(String),
 }
 
 impl serde::Serialize for AppError {

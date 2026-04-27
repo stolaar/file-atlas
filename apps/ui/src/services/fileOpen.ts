@@ -19,7 +19,8 @@ export async function openFile(result: SearchResult): Promise<void> {
 
     case 'google_drive':
     case 'googledrive':
-      openUrl(file.file_path, '_blank')
+    case 'gdrive':
+      openUrl("https://drive.google.com/file/d/" + file.file_path + "/view")
       break
 
     case 'dropbox':

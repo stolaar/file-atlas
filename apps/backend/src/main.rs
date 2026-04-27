@@ -1,3 +1,4 @@
+mod auth;
 mod commands;
 mod connectors;
 mod db;
@@ -30,6 +31,12 @@ pub fn run() {
             commands::search::search_files,
             commands::search::get_recent_files,
             commands::search::get_folder_children,
+            commands::auth::start_google_oauth,
+            commands::auth::complete_google_oauth,
+            commands::auth::validate_google_credentials,
+            commands::auth::upload_service_account,
+            commands::auth::list_google_accounts,
+            commands::auth::delete_google_account,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

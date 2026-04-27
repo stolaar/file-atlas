@@ -4,6 +4,7 @@ import { SearchBar } from '@/components/search/SearchBar'
 import { SearchResults } from '@/components/search/SearchResults'
 import { StorageList } from '@/components/storage/StorageList'
 import { AddStorageDialog } from '@/components/storage/AddStorageDialog'
+import { Settings } from '@/pages/Settings'
 import { useStorageUnits, useDeleteStorageUnit } from '@/hooks/useStorageUnits'
 import { useSearch } from '@/hooks/useSearch'
 import { useIndexing } from '@/hooks/useIndexing'
@@ -14,7 +15,7 @@ function App() {
     query: '',
     limit: 100,
   })
-  const [activeTab, setActiveTab] = useState<'search' | 'storage'>('search')
+  const [activeTab, setActiveTab] = useState<'search' | 'storage' | 'settings'>('search')
 
   const { data: storageUnits = [], isLoading: isLoadingUnits } = useStorageUnits()
   const deleteStorageUnit = useDeleteStorageUnit()
@@ -64,6 +65,16 @@ function App() {
             >
               Storage Units
             </button>
+            <button
+              className={`px-4 py-2 rounded-md ${
+                activeTab === 'settings'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-secondary text-secondary-foreground'
+              }`}
+              onClick={() => setActiveTab('settings')}
+            >
+              Settings
+            </button>
           </div>
           {activeTab === 'storage' && (
             <AddStorageDialog />
@@ -79,7 +90,7 @@ function App() {
               query={searchQuery.query}
             />
           </div>
-        ) : (
+        ) : activeTab === 'storage' ? (
           <div>
             {isLoadingUnits ? (
               <div className="text-center py-12 text-muted-foreground">
@@ -94,6 +105,8 @@ function App() {
               />
             )}
           </div>
+        ) : (
+          <Settings />
         )}
       </div>
     </Layout>

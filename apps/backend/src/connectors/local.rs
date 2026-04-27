@@ -117,8 +117,8 @@ impl StorageConnector for LocalConnector {
             .into_iter()
             .filter_map(|e| e.ok())
             .filter(|e| {
-                return !self.should_exclude(&e.path().to_string_lossy().to_lowercase(), excluded_patterns)
-            } )
+                !self.should_exclude(&e.path().to_string_lossy(), excluded_patterns)
+            })
         {
             match Self::path_to_file_entry(entry.path()) {
                 Ok(file_entry) => files.push(file_entry),

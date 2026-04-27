@@ -9,6 +9,7 @@ build/
 apps/backend/target/
 apps/backend/.data
 apps/backend/Cargo.lock
+target
 
 apps/ui/dist/
 apps/ui/node_modules/
