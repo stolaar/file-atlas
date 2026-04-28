@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently \"cd apps/backend && tauri dev\" \"yarn workspace ui dev\"",
+    "dev": "env-cmd -f .env concurrently \"cd apps/backend && tauri dev\" \"yarn workspace ui dev\"",
     "build": "yarn workspace ui build && cd apps/backend && cargo tauri build"
   },
   "dependencies": {
