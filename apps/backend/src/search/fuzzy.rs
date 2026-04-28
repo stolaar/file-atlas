@@ -17,6 +17,10 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
         "#
     );
 
+    if let Some(cursor) = query.cursor {
+        sql.push_str(&format!(" AND f.id > {}", cursor));
+    }
+
     if let Some(ref unit_ids) = query.storage_unit_ids {
         if !unit_ids.is_empty() {
             let ids = unit_ids.iter()
@@ -45,6 +49,7 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
         sql.push_str(&format!(" AND f.size_bytes <= {}", max_size));
     }
 
+    sql.push_str(" ORDER BY f.id ASC");
     sql.push_str(&format!(" LIMIT {}", limit));
 
     #[derive(sqlx::FromRow)]
@@ -61,6 +66,7 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
         permissions: String,
         mime_type: Option<String>,
         indexed_at: chrono::DateTime<chrono::Utc>,
+        parent_file_path: Option<String>,
         storage_unit_name: String,
         storage_unit_type: String,
     }
@@ -86,6 +92,7 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
                 permissions: row.permissions,
                 mime_type: row.mime_type,
                 indexed_at: row.indexed_at,
+                parent_file_path: row.parent_file_path,
             };
 
             let score = calculate_score(&search_term, &row.file_name, &row.file_path);
@@ -99,7 +106,10 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
         })
         .collect();
 
-    results.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    results.sort_by(|a, b| {
+        b.score.partial_cmp(&a.score).unwrap()
+            .then_with(|| a.file.id.cmp(&b.file.id))
+    });
 
     Ok(results)
 }

@@ -19,8 +19,8 @@ pub async fn insert_file_batch(
             INSERT INTO files (
                 storage_unit_id, file_path, file_name, file_extension,
                 size_bytes, modified_at, created_at, is_directory,
-                permissions, mime_type
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                permissions, mime_type, parent_file_path
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(storage_unit_id, file_path) DO UPDATE SET
                 file_name = excluded.file_name,
                 file_extension = excluded.file_extension,
@@ -29,6 +29,7 @@ pub async fn insert_file_batch(
                 is_directory = excluded.is_directory,
                 permissions = excluded.permissions,
                 mime_type = excluded.mime_type,
+                parent_file_path = excluded.parent_file_path,
                 indexed_at = CURRENT_TIMESTAMP
             "#
         )
@@ -42,6 +43,7 @@ pub async fn insert_file_batch(
         .bind(file.is_directory)
         .bind(&file.permissions)
         .bind(&file.mime_type)
+        .bind(&file.parent_file_path)
         .execute(&mut *tx)
         .await?;
     }
@@ -72,7 +74,13 @@ pub async fn get_file_count(pool: &Pool<Sqlite>, storage_unit_id: i64) -> Result
     Ok(count.0)
 }
 
-pub async fn get_recent_files(pool: &Pool<Sqlite>, limit: i64) -> Result<Vec<crate::db::models::SearchResult>> {
+pub async fn get_recent_files(
+    pool: &Pool<Sqlite>,
+    limit: i64,
+    cursor: Option<i64>,
+    storage_unit_ids: Option<Vec<i64>>,
+    file_extensions: Option<Vec<String>>,
+) -> Result<Vec<crate::db::models::SearchResult>> {
     use crate::db::models::{SearchResult, FileMetadata};
 
     #[derive(sqlx::FromRow)]
@@ -89,26 +97,48 @@ pub async fn get_recent_files(pool: &Pool<Sqlite>, limit: i64) -> Result<Vec<cra
         permissions: String,
         mime_type: Option<String>,
         indexed_at: chrono::DateTime<chrono::Utc>,
+        parent_file_path: Option<String>,
         storage_unit_name: String,
         storage_unit_type: String,
     }
 
-    let rows: Vec<FileWithStorageName> = sqlx::query_as(
+    let mut sql = String::from(
         r#"
         SELECT f.*, s.name as storage_unit_name, s.connector_type as storage_unit_type
         FROM files f
         INNER JOIN storage_units s ON f.storage_unit_id = s.id
-        WHERE (f.is_directory = 0 AND
-               LENGTH(SUBSTR(f.file_path, LENGTH(RTRIM(s.root_path, '/')) + 1)) -
-               LENGTH(REPLACE(SUBSTR(f.file_path, LENGTH(RTRIM(s.root_path, '/')) + 1), '/', '')) = 1)
-           OR (f.is_directory = 1 AND
-               LENGTH(SUBSTR(f.file_path, LENGTH(RTRIM(s.root_path, '/')) + 1)) -
-               LENGTH(REPLACE(SUBSTR(f.file_path, LENGTH(RTRIM(s.root_path, '/')) + 1), '/', '')) = 1)
-        ORDER BY f.indexed_at DESC
-        LIMIT ?
+        WHERE (f.parent_file_path = s.root_path OR (f.parent_file_path IS NULL AND s.connector_type != 'local'))
         "#
-    )
-    .bind(limit)
+    );
+
+    if let Some(cursor_id) = cursor {
+        sql.push_str(&format!(" AND f.id < {}", cursor_id));
+    }
+
+    if let Some(ref unit_ids) = storage_unit_ids {
+        if !unit_ids.is_empty() {
+            let ids = unit_ids.iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            sql.push_str(&format!(" AND f.storage_unit_id IN ({})", ids));
+        }
+    }
+
+    if let Some(ref extensions) = file_extensions {
+        if !extensions.is_empty() {
+            let exts = extensions.iter()
+                .map(|e| format!("'{}'", e.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            sql.push_str(&format!(" AND f.file_extension IN ({})", exts));
+        }
+    }
+
+    sql.push_str(" ORDER BY f.indexed_at DESC, f.id DESC");
+    sql.push_str(&format!(" LIMIT {}", limit));
+
+    let rows: Vec<FileWithStorageName> = sqlx::query_as(&sql)
     .fetch_all(pool)
     .await?;
 
@@ -128,6 +158,7 @@ pub async fn get_recent_files(pool: &Pool<Sqlite>, limit: i64) -> Result<Vec<cra
                 permissions: row.permissions,
                 mime_type: row.mime_type,
                 indexed_at: row.indexed_at,
+                parent_file_path: row.parent_file_path,
             };
 
             SearchResult {
@@ -142,7 +173,13 @@ pub async fn get_recent_files(pool: &Pool<Sqlite>, limit: i64) -> Result<Vec<cra
     Ok(results)
 }
 
-pub async fn get_folder_children(pool: &Pool<Sqlite>, file_id: i64) -> Result<Vec<crate::db::models::SearchResult>> {
+pub async fn get_folder_children(
+    pool: &Pool<Sqlite>,
+    file_id: i64,
+    limit: i64,
+    cursor: Option<i64>,
+    file_extensions: Option<Vec<String>>,
+) -> Result<Vec<crate::db::models::SearchResult>> {
     use crate::db::models::{SearchResult, FileMetadata};
 
     #[derive(sqlx::FromRow)]
@@ -159,6 +196,7 @@ pub async fn get_folder_children(pool: &Pool<Sqlite>, file_id: i64) -> Result<Ve
         permissions: String,
         mime_type: Option<String>,
         indexed_at: chrono::DateTime<chrono::Utc>,
+        parent_file_path: Option<String>,
         storage_unit_name: String,
         storage_unit_type: String,
     }
@@ -181,27 +219,37 @@ pub async fn get_folder_children(pool: &Pool<Sqlite>, file_id: i64) -> Result<Ve
         return Err(crate::error::AppError::InvalidInput("Not a directory".to_string()));
     }
 
-    let parent_path = if parent.file_path.ends_with('/') {
-        parent.file_path.clone()
-    } else {
-        format!("{}/", parent.file_path)
-    };
-
-    let rows: Vec<FileWithStorageName> = sqlx::query_as(
+    let mut sql = String::from(
         r#"
         SELECT f.*, s.name as storage_unit_name, s.connector_type as storage_unit_type
         FROM files f
         INNER JOIN storage_units s ON f.storage_unit_id = s.id
         WHERE f.storage_unit_id = ?
-        AND f.file_path LIKE ?
-        AND f.file_path NOT LIKE ?
+        AND f.parent_file_path = ?
         AND f.id != ?
-        ORDER BY f.is_directory DESC, f.file_name ASC
         "#
-    )
+    );
+
+    if let Some(cursor_id) = cursor {
+        sql.push_str(&format!(" AND f.id > {}", cursor_id));
+    }
+
+    if let Some(ref extensions) = file_extensions {
+        if !extensions.is_empty() {
+            let exts = extensions.iter()
+                .map(|e| format!("'{}'", e.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            sql.push_str(&format!(" AND (f.is_directory = 1 OR f.file_extension IN ({}))", exts));
+        }
+    }
+
+    sql.push_str(" ORDER BY f.is_directory DESC, f.file_name ASC, f.id ASC");
+    sql.push_str(&format!(" LIMIT {}", limit));
+
+    let rows: Vec<FileWithStorageName> = sqlx::query_as(&sql)
     .bind(parent.storage_unit_id)
-    .bind(format!("{}%", parent_path))
-    .bind(format!("{}%/%", parent_path))
+    .bind(&parent.file_path)
     .bind(file_id)
     .fetch_all(pool)
     .await?;
@@ -222,6 +270,7 @@ pub async fn get_folder_children(pool: &Pool<Sqlite>, file_id: i64) -> Result<Ve
                 permissions: row.permissions,
                 mime_type: row.mime_type,
                 indexed_at: row.indexed_at,
+                parent_file_path: row.parent_file_path,
             };
 
             SearchResult {

@@ -6,7 +6,6 @@ import { StorageList } from '@/components/storage/StorageList'
 import { AddStorageDialog } from '@/components/storage/AddStorageDialog'
 import { Settings } from '@/pages/Settings'
 import { useStorageUnits, useDeleteStorageUnit } from '@/hooks/useStorageUnits'
-import { useSearch } from '@/hooks/useSearch'
 import { useIndexing } from '@/hooks/useIndexing'
 import type { SearchQuery } from '@/types/search'
 
@@ -20,11 +19,6 @@ function App() {
   const { data: storageUnits = [], isLoading: isLoadingUnits } = useStorageUnits()
   const deleteStorageUnit = useDeleteStorageUnit()
   const { progress, startIndexing } = useIndexing()
-
-  const { data: searchResults = [], isLoading: isSearching } = useSearch(
-    searchQuery,
-    activeTab === 'search' && searchQuery.query.length > 0
-  )
 
   const handleSearch = (query: string) => {
     setSearchQuery({ ...searchQuery, query })
@@ -84,11 +78,7 @@ function App() {
         {activeTab === 'search' ? (
           <div className="space-y-6">
             <SearchBar onSearch={handleSearch} />
-            <SearchResults
-              results={searchResults}
-              isLoading={isSearching}
-              query={searchQuery.query}
-            />
+            <SearchResults query={searchQuery.query} />
           </div>
         ) : activeTab === 'storage' ? (
           <div>

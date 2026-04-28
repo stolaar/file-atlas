@@ -1,21 +1,31 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { FileItem } from './FileItem'
-import type { SearchResult } from '@/types/search'
-import { useRecentFiles, useFolderChildren } from '@/hooks/useSearch'
-import { ChevronLeft, LayoutGrid, List } from 'lucide-react'
+import { SearchFilters } from './SearchFilters'
+import type { SearchFilters as SearchFiltersType } from '@/types/search'
+import { useSearch, useRecentFiles, useFolderChildren } from '@/hooks/useSearch'
+import { ChevronLeft, LayoutGrid, List, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 interface SearchResultsProps {
-  results: SearchResult[]
-  isLoading: boolean
   query: string
 }
 
-export function SearchResults({ results, isLoading, query }: SearchResultsProps) {
+export function SearchResults({ query }: SearchResultsProps) {
   const [openFolderId, setOpenFolderId] = useState<number | null>(null)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const { data: recentFiles = [], isLoading: isLoadingRecent } = useRecentFiles(20)
-  const { data: folderChildren = [], isLoading: isLoadingFolder } = useFolderChildren(openFolderId)
+  const [filters, setFilters] = useState<Partial<SearchFiltersType>>({
+    storage_unit_ids: undefined,
+    file_extensions: undefined,
+  })
+  const loadMoreRef = useRef<HTMLDivElement>(null)
+
+  const searchResultsQuery = useSearch({ query }, filters, query.length > 0)
+  const recentFilesQuery = useRecentFiles(filters)
+  const folderChildrenQuery = useFolderChildren(openFolderId, filters.file_extensions || [])
+
+  const searchResults = searchResultsQuery.data?.pages.flat() || []
+  const recentFiles = recentFilesQuery.data?.pages.flat() || []
+  const folderChildren = folderChildrenQuery.data?.pages.flat() || []
 
   const handleFolderClick = (fileId: number) => {
     setOpenFolderId(fileId)
@@ -25,91 +35,226 @@ export function SearchResults({ results, isLoading, query }: SearchResultsProps)
     setOpenFolderId(null)
   }
 
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          if (!query && recentFilesQuery.hasNextPage && !recentFilesQuery.isFetchingNextPage) {
+            recentFilesQuery.fetchNextPage()
+          } else if (openFolderId && folderChildrenQuery.hasNextPage && !folderChildrenQuery.isFetchingNextPage) {
+            folderChildrenQuery.fetchNextPage()
+          } else if (query && searchResultsQuery.hasNextPage && !searchResultsQuery.isFetchingNextPage) {
+            searchResultsQuery.fetchNextPage()
+          }
+        }
+      },
+      { threshold: 0.1 }
+    )
+
+    if (loadMoreRef.current) {
+      observer.observe(loadMoreRef.current)
+    }
+
+    return () => observer.disconnect()
+  }, [query, openFolderId, recentFilesQuery, folderChildrenQuery, searchResultsQuery])
+
   if (openFolderId !== null) {
-    if (isLoadingFolder) {
+    if (folderChildrenQuery.isLoading) {
       return (
-        <div className="text-center py-12 text-muted-foreground">
-          Loading folder contents...
+        <div className="space-y-4">
+          <SearchFilters filters={filters} onFiltersChange={setFilters} />
+          <div className="text-center py-12 text-muted-foreground">
+            Loading folder contents...
+          </div>
         </div>
       )
     }
 
     return (
-      <div className="space-y-1">
-        <div className="flex items-center justify-between mb-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleBack}
-            className="gap-2"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Back
-          </Button>
-          <div className="flex gap-1">
+      <div className="space-y-4">
+        <SearchFilters filters={filters} onFiltersChange={setFilters} />
+        <div className="space-y-1">
+          <div className="flex items-center justify-between mb-3">
             <Button
-              variant={viewMode === 'grid' ? 'default' : 'ghost'}
+              variant="ghost"
               size="sm"
-              onClick={() => setViewMode('grid')}
+              onClick={handleBack}
+              className="gap-2"
             >
-              <LayoutGrid className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" />
+              Back
             </Button>
-            <Button
-              variant={viewMode === 'list' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setViewMode('list')}
-            >
-              <List className="h-4 w-4" />
-            </Button>
+            <div className="flex gap-1">
+              <Button
+                variant={viewMode === 'grid' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('grid')}
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
+          {folderChildren.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              This folder is empty
+            </div>
+          ) : (
+            <>
+              <div className="text-sm text-muted-foreground mb-3">
+                {folderChildren.length} item{folderChildren.length !== 1 ? 's' : ''}
+              </div>
+              <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
+                {folderChildren.map((result) => (
+                  <FileItem
+                    key={result.file.id}
+                    result={result}
+                    onFolderClick={handleFolderClick}
+                    viewMode={viewMode}
+                  />
+                ))}
+              </div>
+              {folderChildrenQuery.hasNextPage && (
+                <div ref={loadMoreRef} className="flex justify-center py-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => folderChildrenQuery.fetchNextPage()}
+                    disabled={folderChildrenQuery.isFetchingNextPage}
+                  >
+                    {folderChildrenQuery.isFetchingNextPage ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Loading...
+                      </>
+                    ) : (
+                      'Load More'
+                    )}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
         </div>
-        {folderChildren.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
-            This folder is empty
-          </div>
-        ) : (
-          <>
-            <div className="text-sm text-muted-foreground mb-3">
-              {folderChildren.length} item{folderChildren.length !== 1 ? 's' : ''}
-            </div>
-            <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
-              {folderChildren.map((result) => (
-                <FileItem
-                  key={result.file.id}
-                  result={result}
-                  onFolderClick={handleFolderClick}
-                  viewMode={viewMode}
-                />
-              ))}
-            </div>
-          </>
-        )}
       </div>
     )
   }
 
   if (!query) {
-    if (isLoadingRecent) {
+    if (recentFilesQuery.isLoading) {
       return (
-        <div className="text-center py-12 text-muted-foreground">
-          Loading recent files...
+        <div className="space-y-4">
+          <SearchFilters filters={filters} onFiltersChange={setFilters} />
+          <div className="text-center py-12 text-muted-foreground">
+            Loading recent files...
+          </div>
         </div>
       )
     }
 
     if (recentFiles.length === 0) {
       return (
-        <div className="text-center py-12 text-muted-foreground">
-          No indexed files yet. Add a storage unit and start indexing.
+        <div className="space-y-4">
+          <SearchFilters filters={filters} onFiltersChange={setFilters} />
+          <div className="text-center py-12 text-muted-foreground">
+            No indexed files yet. Add a storage unit and start indexing.
+          </div>
         </div>
       )
     }
 
     return (
+      <div className="space-y-4">
+        <SearchFilters filters={filters} onFiltersChange={setFilters} />
+        <div className="space-y-1">
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-sm text-muted-foreground">
+              Recently indexed files ({recentFiles.length})
+            </div>
+            <div className="flex gap-1">
+              <Button
+                variant={viewMode === 'grid' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('grid')}
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
+            {recentFiles.map((result) => (
+              <FileItem
+                key={result.file.id}
+                result={result}
+                onFolderClick={handleFolderClick}
+                viewMode={viewMode}
+              />
+            ))}
+          </div>
+          {recentFilesQuery.hasNextPage && (
+            <div ref={loadMoreRef} className="flex justify-center py-4">
+              <Button
+                variant="outline"
+                onClick={() => recentFilesQuery.fetchNextPage()}
+                disabled={recentFilesQuery.isFetchingNextPage}
+              >
+                {recentFilesQuery.isFetchingNextPage ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  'Load More'
+                )}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (searchResultsQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <SearchFilters filters={filters} onFiltersChange={setFilters} />
+        <div className="text-center py-12 text-muted-foreground">
+          Searching...
+        </div>
+      </div>
+    )
+  }
+
+  if (searchResults.length === 0) {
+    return (
+      <div className="space-y-4">
+        <SearchFilters filters={filters} onFiltersChange={setFilters} />
+        <div className="text-center py-12 text-muted-foreground">
+          No files found matching "{query}"
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <SearchFilters filters={filters} onFiltersChange={setFilters} />
       <div className="space-y-1">
         <div className="flex items-center justify-between mb-3">
           <div className="text-sm text-muted-foreground">
-            Recently indexed files ({recentFiles.length})
+            Found {searchResults.length} result{searchResults.length !== 1 ? 's' : ''}
           </div>
           <div className="flex gap-1">
             <Button
@@ -129,7 +274,7 @@ export function SearchResults({ results, isLoading, query }: SearchResultsProps)
           </div>
         </div>
         <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
-          {recentFiles.map((result) => (
+          {searchResults.map((result) => (
             <FileItem
               key={result.file.id}
               result={result}
@@ -138,58 +283,24 @@ export function SearchResults({ results, isLoading, query }: SearchResultsProps)
             />
           ))}
         </div>
-      </div>
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        Searching...
-      </div>
-    )
-  }
-
-  if (results.length === 0) {
-    return (
-      <div className="text-center py-12 text-muted-foreground">
-        No files found matching "{query}"
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-sm text-muted-foreground">
-          Found {results.length} result{results.length !== 1 ? 's' : ''}
-        </div>
-        <div className="flex gap-1">
-          <Button
-            variant={viewMode === 'grid' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('grid')}
-          >
-            <LayoutGrid className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'list' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('list')}
-          >
-            <List className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-      <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
-        {results.map((result) => (
-          <FileItem
-            key={result.file.id}
-            result={result}
-            onFolderClick={handleFolderClick}
-            viewMode={viewMode}
-          />
-        ))}
+        {searchResultsQuery.hasNextPage && (
+          <div ref={loadMoreRef} className="flex justify-center py-4">
+            <Button
+              variant="outline"
+              onClick={() => searchResultsQuery.fetchNextPage()}
+              disabled={searchResultsQuery.isFetchingNextPage}
+            >
+              {searchResultsQuery.isFetchingNextPage ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Loading...
+                </>
+              ) : (
+                'Load More'
+              )}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

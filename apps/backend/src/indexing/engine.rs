@@ -13,11 +13,8 @@ pub async fn index_storage_unit(
     connector: Box<dyn StorageConnector>,
     window: Window,
 ) -> Result<()> {
-    println!("start indexing storage unit");
-
     let storage_unit = storage_units::get_storage_unit(pool, storage_unit_id).await?;
     let excluded_paths = storage_units::get_excluded_paths(pool, storage_unit_id).await?;
-    println!("excluded paths {:?}", excluded_paths);
 
     let exclusion_patterns: Vec<String> = excluded_paths
         .iter()

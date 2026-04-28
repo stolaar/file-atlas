@@ -31,8 +31,8 @@ export function AddStorageDialog({ onAdd }: AddStorageDialogProps) {
   const [newPattern, setNewPattern] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null)
-  const [selectedFolderId, setSelectedFolderId] = useState<string>('1rhzHuLM5m1dfIUFnP-aqj4m0oHXlIcJJ')
-  const [selectedFolderName, setSelectedFolderName] = useState<string>('Inform')
+  const [selectedFolderId, setSelectedFolderId] = useState<string>('')
+  const [selectedFolderName, setSelectedFolderName] = useState<string>('')
 
   const { data: googleAccounts = [] } = useQuery<GoogleAccount[]>({
     queryKey: ['googleAccounts'],
@@ -109,8 +109,8 @@ export function AddStorageDialog({ onAdd }: AddStorageDialogProps) {
       setExcludePatterns(['*/node_modules', '*/.git'])
       setNewPattern('')
       setSelectedAccountId(null)
-      setSelectedFolderId('1rhzHuLM5m1dfIUFnP-aqj4m0oHXlIcJJ')
-      setSelectedFolderName('Inform')
+      setSelectedFolderId('')
+      setSelectedFolderName('')
       setConnectorType('local')
       setIsOpen(false)
 
@@ -221,18 +221,26 @@ export function AddStorageDialog({ onAdd }: AddStorageDialogProps) {
                 )}
               </div>
               <div className="space-y-2">
-                <label htmlFor="folder" className="text-sm font-medium">
-                  Folder
+                <label htmlFor="folderId" className="text-sm font-medium">
+                  Folder ID
                 </label>
                 <Input
-                  id="folder"
+                  id="folderId"
+                  value={selectedFolderId}
+                  onChange={(e) => setSelectedFolderId(e.target.value)}
+                  placeholder="1rhzHuLM5m1dfIUFnP-aqj4m0oHXlIcJJ"
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="folderName" className="text-sm font-medium">
+                  Folder Name
+                </label>
+                <Input
+                  id="folderName"
                   value={selectedFolderName}
-                  readOnly
+                  onChange={(e) => setSelectedFolderName(e.target.value)}
                   placeholder="My Drive"
                 />
-                <div className="text-xs text-muted-foreground">
-                  Currently using: {selectedFolderName} (ID: {selectedFolderId})
-                </div>
               </div>
             </>
           )}

@@ -19,6 +19,9 @@ export function useIndexing() {
       if (event.payload.indexed_files === event.payload.total_files) {
         queryClient.invalidateQueries({ queryKey: ['storage-units'] })
       }
+      if (event.payload.current_path === "Completed") {
+        setProgress(new Map());
+      }
     })
 
     return () => {

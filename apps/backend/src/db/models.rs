@@ -58,6 +58,7 @@ pub struct FileMetadata {
     pub permissions: String,
     pub mime_type: Option<String>,
     pub indexed_at: DateTime<Utc>,
+    pub parent_file_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +69,7 @@ pub struct SearchQuery {
     pub min_size: Option<i64>,
     pub max_size: Option<i64>,
     pub limit: Option<i64>,
+    pub cursor: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

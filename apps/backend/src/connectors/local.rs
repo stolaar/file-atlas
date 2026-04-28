@@ -71,6 +71,9 @@ impl LocalConnector {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .and_then(|d| DateTime::from_timestamp(d.as_secs() as i64, 0));
 
+        let parent_file_path = path.parent()
+            .map(|p| p.to_string_lossy().to_string());
+
         Ok(FileEntry {
             path: path.to_string_lossy().to_string(),
             name,
@@ -81,6 +84,7 @@ impl LocalConnector {
             is_directory: metadata.is_dir(),
             permissions: Self::get_permissions(&metadata),
             mime_type: Self::get_mime_type(path),
+            parent_file_path,
         })
     }
 }

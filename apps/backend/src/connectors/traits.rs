@@ -14,6 +14,7 @@ pub struct FileEntry {
     pub is_directory: bool,
     pub permissions: String,
     pub mime_type: Option<String>,
+    pub parent_file_path: Option<String>,
 }
 
 #[async_trait]

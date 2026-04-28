@@ -7,6 +7,14 @@ export interface SearchQuery {
   min_size?: number
   max_size?: number
   limit?: number
+  cursor?: number
+}
+
+export interface SearchFilters {
+  storage_unit_ids: number[]
+  file_extensions: string[]
+  min_size?: number
+  max_size?: number
 }
 
 export interface SearchResult {

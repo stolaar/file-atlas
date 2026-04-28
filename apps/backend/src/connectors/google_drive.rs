@@ -82,7 +82,6 @@ impl GoogleDriveConnector {
             if let Some(token) = &page_token {
                 url.push_str(&format!("&pageToken={}", token));
             }
-            println!("page token {} {}", url, self.access_token);
 
             let response = self
                 .client
@@ -91,7 +90,6 @@ impl GoogleDriveConnector {
                 .send()
                 .await
                 .map_err(|e| {
-                    println!("error happened {}", e.to_string());
                    return AppError::NetworkError(e.to_string())
                 })?;
 
@@ -99,17 +97,11 @@ impl GoogleDriveConnector {
                 .json()
                 .await
                 .map_err(|e| {
-                    println!("error happened {}", e.to_string());
                    return AppError::NetworkError(e.to_string())
                 })?;
 
-            let err = file_list.error.unwrap_or(GoogleError{code: 200, message: String::from("")});
-            println!("file list size {} {}", err.message, err.code);
-
             if let Some(files) = file_list.files {
-                println!("got files");
                 for file in files {
-                    println!("Got file {:?} ", file);
                     let file_id = file.id.unwrap_or_default();
                     let file_name = file.name.unwrap_or_default();
                     let mime_type = file.mime_type.clone().unwrap_or_default();
@@ -163,6 +155,7 @@ impl GoogleDriveConnector {
                             is_directory: false,
                             permissions: "read".to_string(),
                             mime_type: Some(mime_type),
+                            parent_file_path: Some(folder_id.to_string()),
                         });
                     }
                 }
@@ -210,7 +203,6 @@ impl StorageConnector for GoogleDriveConnector {
             root_path
         };
 
-        println!("List files recursive {}", folder_id_to_use);
         self.list_files_recursive(
             folder_id_to_use,
             excluded_patterns,
@@ -291,6 +283,7 @@ impl StorageConnector for GoogleDriveConnector {
             is_directory: is_folder,
             permissions: "read".to_string(),
             mime_type: Some(mime_type),
+            parent_file_path: None,
         })
     }
 }
