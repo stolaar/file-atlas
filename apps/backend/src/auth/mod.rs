@@ -7,15 +7,28 @@ use argon2::{
     Argon2,
 };
 use base64::{engine::general_purpose, Engine as _};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::{fs};
+
+use crate::error::AppError;
+
+const GOOGLE_CLIENT_ID: &str = match option_env!("GOOGLE_CLIENT_ID") {
+    Some(id) => id,
+    None => "YOUR_CLIENT_ID",
+};
+const GOOGLE_CLIENT_SECRET: &str = match option_env!("GOOGLE_CLIENT_SECRET") {
+    Some(secret) => secret,
+    None => "YOUR_CLIENT_SECRET",
+};
+
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GoogleDriveCredentials {
     pub access_token: String,
     pub refresh_token: Option<String>,
     pub token_type: String,
-    pub expires_in: Option<i64>,
+    pub expires_at: DateTime<Utc>,
 }
 
 fn get_encryption_key() -> Result<Vec<u8>, anyhow::Error> {
@@ -121,6 +134,28 @@ pub fn decrypt_credentials(encrypted: &str) -> Result<String, anyhow::Error> {
         .map_err(|e| anyhow::anyhow!("Decryption failed: {}", e))?;
 
     String::from_utf8(plaintext).map_err(|e| anyhow::anyhow!("UTF-8 decode failed: {}", e))
+}
+
+pub async fn refresh_access_token(token: &str) -> crate::error::Result<String> {
+    let client = reqwest::Client::new();
+    let params = [("client_id", GOOGLE_CLIENT_ID), ("client_secret", GOOGLE_CLIENT_SECRET), ("refresh_token", token), ("grant_type", "refresh_token")];
+
+    #[derive(Deserialize)]
+    struct TokenResponse {
+        access_token: String,
+    }
+
+    let response = client
+        .post("https://oauth2.googleapis.com/token")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .form(&params)
+        .send()
+        .await
+        .map_err(|e| AppError::NetworkError(e.to_string()))?;
+
+    let token: TokenResponse = response.json().await.map_err(|e| AppError::NetworkError(e.to_string()))?;
+
+    return Ok(token.access_token);
 }
 
 #[cfg(test)]

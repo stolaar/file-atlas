@@ -1,4 +1,3 @@
-use crate::auth::{decrypt_credentials, GoogleDriveCredentials};
 use crate::connectors::traits::{FileEntry, StorageConnector};
 use crate::error::{AppError, Result};
 use async_trait::async_trait;
@@ -21,20 +20,12 @@ pub struct GoogleDriveConnector {
 }
 
 impl GoogleDriveConnector {
-    pub async fn new(encrypted_credentials: &str, folder_id: &str) -> Result<Self> {
-        let credentials_json = decrypt_credentials(encrypted_credentials)
-            .map_err(|e| AppError::DecryptionError(e.to_string()))?;
-
-        let credentials: GoogleDriveCredentials = serde_json::from_str(&credentials_json)
-            .map_err(|e| AppError::SerializationError(e.to_string()))?;
-
+    pub async fn new(access_token: String, folder_id: &str) -> Result<Self> {
         let client = reqwest::Client::new();
-
-        println!("Credentials {:?}", credentials);
 
         Ok(Self {
             client,
-            access_token: credentials.access_token,
+            access_token: access_token,
             folder_id: folder_id.to_string(),
         })
     }

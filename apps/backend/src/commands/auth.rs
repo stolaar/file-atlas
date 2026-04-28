@@ -1,6 +1,7 @@
 use crate::auth::{decrypt_credentials, encrypt_credentials, GoogleDriveCredentials};
 use crate::db::google_accounts;
 use crate::error::AppError;
+use chrono::{TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -112,11 +113,15 @@ async fn exchange_code_for_token(code: &str, pool: &SqlitePool) -> Result<i64, A
         .await
         .map_err(|e| AppError::NetworkError(e.to_string()))?;
 
+    let token_duration = TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
+
+    let now = Utc::now();
+
     let credentials = GoogleDriveCredentials {
         access_token: token.access_token.clone(),
         refresh_token: token.refresh_token,
         token_type: token.token_type,
-        expires_in: token.expires_in,
+        expires_at: now + token_duration,
     };
 
     let credentials_json = serde_json::to_string(&credentials)
@@ -169,11 +174,14 @@ pub async fn complete_google_oauth(
         .await
         .map_err(|e| AppError::NetworkError(e.to_string()))?;
 
+    let token_duration = TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
+    let now = Utc::now();
+
     let credentials = GoogleDriveCredentials {
         access_token: token.access_token.clone(),
         refresh_token: token.refresh_token,
         token_type: token.token_type,
-        expires_in: token.expires_in,
+        expires_at: now + token_duration,
     };
 
     let credentials_json = serde_json::to_string(&credentials)
