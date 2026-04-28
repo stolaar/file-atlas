@@ -62,7 +62,6 @@ impl GoogleDriveConnector {
 
         #[derive(Deserialize)]
         struct FileList {
-            error: Option<GoogleError>,
             files: Option<Vec<DriveFile>>,
             #[serde(rename = "nextPageToken")]
             next_page_token: Option<String>,
@@ -90,8 +89,14 @@ impl GoogleDriveConnector {
                 .send()
                 .await
                 .map_err(|e| {
-                   return AppError::NetworkError(e.to_string())
+                   AppError::NetworkError(e.to_string())
                 })?;
+
+            if response.status() != reqwest::StatusCode::OK {
+                let error: GoogleError = response.json().await.map_err(|e| AppError::NetworkError(e.to_string()))?;
+                eprintln!("Google drive error {} with code {}", error.message, error.code);
+                break;
+            }
 
             let file_list: FileList = response
                 .json()
@@ -217,7 +222,6 @@ impl StorageConnector for GoogleDriveConnector {
     async fn get_file_metadata(&self, file_id: &str) -> Result<FileEntry> {
         #[derive(Deserialize)]
         struct DriveFile {
-            id: Option<String>,
             name: Option<String>,
             #[serde(rename = "mimeType")]
             mime_type: Option<String>,
