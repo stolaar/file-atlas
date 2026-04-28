@@ -131,14 +131,14 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
   if (viewMode === 'grid') {
     return (
       <div
-        className={`flex flex-col items-center p-4 hover:bg-accent rounded-lg transition-colors border border-border ${
+        className={`group flex flex-col items-center p-5 hover:bg-accent/30 rounded-xl transition-all duration-300 border border-white/5 backdrop-blur-sm hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10 hover:-translate-y-1 ${
           file.is_directory && onFolderClick ? 'cursor-pointer' : ''
         } ${!file.is_directory ? 'cursor-pointer' : ''}`}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
       >
         <div
-          className="mb-3 cursor-pointer"
+          className="mb-4 cursor-pointer transition-transform duration-300 group-hover:scale-110 p-3 rounded-lg bg-gradient-to-br from-background/50 to-background/30 shadow-lg"
           onClick={!file.is_directory ? handleOpenFile : undefined}
         >
           <Icon className={`h-12 w-12 ${color}`} />
@@ -147,12 +147,12 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
           <div className="flex items-center justify-center gap-2 flex-wrap">
             <h3 className="font-medium truncate max-w-full">{file.file_name}</h3>
             {file.file_extension && (
-              <Badge variant="secondary" className="text-xs">
+              <Badge variant="outline" className="text-xs">
                 {file.file_extension}
               </Badge>
             )}
           </div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-xs text-muted-foreground font-medium">
             {formatSize(file.size_bytes)}
           </div>
         </div>
@@ -162,35 +162,35 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
 
   return (
     <div
-      className={`flex items-start gap-3 p-3 hover:bg-accent rounded-lg transition-colors ${
+      className={`group flex items-start gap-4 p-4 hover:bg-accent/30 rounded-xl transition-all duration-300 border border-white/5 backdrop-blur-sm hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 ${
         file.is_directory && onFolderClick ? 'cursor-pointer' : ''
       } ${!file.is_directory ? 'cursor-pointer' : ''}`}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
     >
       <div
-        className="mt-1 cursor-pointer"
+        className="mt-1 cursor-pointer transition-transform duration-300 group-hover:scale-110 p-2 rounded-lg bg-gradient-to-br from-background/50 to-background/30"
         onClick={!file.is_directory ? handleOpenFile : undefined}
       >
-        <Icon className={`h-5 w-5 ${color}`} />
+        <Icon className={`h-6 w-6 ${color}`} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <h3 className="font-medium truncate">{file.file_name}</h3>
+        <div className="flex items-center gap-2 mb-1">
+          <h3 className="font-semibold truncate">{file.file_name}</h3>
           {file.file_extension && (
-            <Badge variant="secondary" className="text-xs">
+            <Badge variant="outline" className="text-xs">
               {file.file_extension}
             </Badge>
           )}
         </div>
-        <p className="text-sm text-muted-foreground truncate">{file.file_path}</p>
-        <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-          <span>{storage_unit_name}</span>
-          <span>•</span>
+        <p className="text-sm text-muted-foreground truncate mb-2">{file.file_path}</p>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="font-medium">{storage_unit_name}</span>
+          <span className="opacity-50">•</span>
           <span>{formatSize(file.size_bytes)}</span>
-          <span>•</span>
+          <span className="opacity-50">•</span>
           <span>{formatDate(file.modified_at)}</span>
-          <span>•</span>
+          <span className="opacity-50">•</span>
           <span>{file.permissions}</span>
         </div>
       </div>

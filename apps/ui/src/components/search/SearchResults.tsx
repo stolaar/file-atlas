@@ -110,7 +110,7 @@ export function SearchResults({ query }: SearchResultsProps) {
               <div className="text-sm text-muted-foreground mb-3">
                 {folderChildren.length} item{folderChildren.length !== 1 ? 's' : ''}
               </div>
-              <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-1'}>
+              <div className={viewMode === 'grid' ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5' : 'space-y-2'}>
                 {folderChildren.map((result) => (
                   <FileItem
                     key={result.file.id}

@@ -16,15 +16,18 @@ export function SearchBar({ onSearch }: SearchBarProps) {
   }
 
   return (
-    <div className="relative w-full max-w-2xl mx-auto">
-      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-      <Input
-        type="text"
-        placeholder="Search files..."
-        value={value}
-        onChange={handleChange}
-        className="pl-10"
-      />
+    <div className="relative w-full max-w-3xl mx-auto">
+      <div className="relative group">
+        <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-muted-foreground h-5 w-5 transition-colors group-focus-within:text-primary" />
+        <Input
+          type="text"
+          placeholder="Search files..."
+          value={value}
+          onChange={handleChange}
+          className="pl-12 h-14 text-base shadow-xl shadow-primary/5 hover:shadow-2xl hover:shadow-primary/10 transition-shadow"
+        />
+        <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-primary/0 via-primary/5 to-accent/5 opacity-0 group-focus-within:opacity-100 transition-opacity pointer-events-none" />
+      </div>
     </div>
   )
 }

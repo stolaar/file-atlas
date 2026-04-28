@@ -61,13 +61,13 @@ export function DialogContent({ children, className }: {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center animate-in fade-in duration-200">
       <div
-        className="fixed inset-0 bg-black/50"
+        className="fixed inset-0 bg-black/70 backdrop-blur-md"
         onClick={() => setOpen(false)}
       />
       <div className={cn(
-        "relative bg-background rounded-lg shadow-lg p-6 w-full max-w-lg z-50",
+        "relative bg-card/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 p-6 w-full max-w-lg z-50 animate-in zoom-in-95 duration-300",
         className
       )}>
         {children}
@@ -92,7 +92,7 @@ export function DialogTitle({ children, className }: {
   className?: string
 }) {
   return (
-    <h2 className={cn("text-lg font-semibold leading-none tracking-tight", className)}>
+    <h2 className={cn("text-xl font-bold leading-none tracking-tight", className)}>
       {children}
     </h2>
   )

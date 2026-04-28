@@ -36,34 +36,34 @@ function App() {
 
   return (
     <Layout>
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div className="flex items-center justify-between">
-          <div className="flex gap-2">
+          <div className="flex gap-2 p-1 bg-muted/30 backdrop-blur-sm rounded-xl border border-white/10">
             <button
-              className={`px-4 py-2 rounded-md ${
+              className={`px-6 py-3 rounded-lg font-medium transition-all duration-300 ${
                 activeTab === 'search'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-secondary-foreground'
+                  ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-[1.02]'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/30'
               }`}
               onClick={() => setActiveTab('search')}
             >
               Search
             </button>
             <button
-              className={`px-4 py-2 rounded-md ${
+              className={`px-6 py-3 rounded-lg font-medium transition-all duration-300 ${
                 activeTab === 'storage'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-secondary-foreground'
+                  ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-[1.02]'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/30'
               }`}
               onClick={() => setActiveTab('storage')}
             >
               Storage Units
             </button>
             <button
-              className={`px-4 py-2 rounded-md ${
+              className={`px-6 py-3 rounded-lg font-medium transition-all duration-300 ${
                 activeTab === 'settings'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-secondary-foreground'
+                  ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-[1.02]'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/30'
               }`}
               onClick={() => setActiveTab('settings')}
             >
