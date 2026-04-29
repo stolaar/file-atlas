@@ -4,7 +4,7 @@ use crate::error::AppError;
 use chrono::{TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use tauri::State;
+use tauri::{State, Url};
 
 const GOOGLE_CLIENT_ID: &str = match option_env!("GOOGLE_CLIENT_ID") {
     Some(id) => id,
@@ -34,7 +34,7 @@ pub async fn start_google_oauth(pool: State<'_, SqlitePool>) -> Result<i64, AppE
         client_id={}&\
         redirect_uri=http://localhost:8080&\
         response_type=code&\
-        scope=https://www.googleapis.com/auth/drive.readonly&\
+        scope=https://www.googleapis.com/auth/drive.readonly%20https://www.googleapis.com/auth/userinfo.email&\
         access_type=offline",
         GOOGLE_CLIENT_ID
     );
@@ -47,35 +47,37 @@ pub async fn start_google_oauth(pool: State<'_, SqlitePool>) -> Result<i64, AppE
 
     let server_handle = std::thread::spawn(move || {
         if let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(120)) {
-            let url = request.url();
-            if let Some(code_start) = url.find("code=") {
-                let code_str = &url[code_start + 5..];
-                let code = if let Some(amp_pos) = code_str.find('&') {
-                    &code_str[..amp_pos]
-                } else {
-                    code_str
-                };
+            let url = format!("http://localhost:8080{}",request.url());
+            let url_parsed = Url::parse(&url).unwrap();
+            let code = url_parsed
+                .query_pairs()
+                .find(|(k, _)| k == "code")
+                .map(|(_, v)| v.to_string())
+                .unwrap();
 
-                *code_receiver_clone.lock().unwrap() = Some(code.to_string());
+            println!("code found {}", code);
+            *code_receiver_clone.lock().unwrap() = Some(code.to_string());
 
-                let response = tiny_http::Response::from_string(
+            let response = tiny_http::Response::from_string(
                     "<html><body><h1>Authorization successful!</h1><p>You can close this window now.</p></body></html>"
                 ).with_header(
                     tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html"[..]).unwrap()
                 );
-                let _ = request.respond(response);
-            }
+            let _ = request.respond(response);
         }
     });
 
     tokio::task::spawn_blocking(move || {
         let _ = open::that(&auth_url);
-    }).await.ok();
+    })
+    .await
+    .ok();
 
     server_handle.join().ok();
 
-    let code = code_receiver.lock().unwrap().clone()
-        .ok_or_else(|| AppError::AuthError("OAuth timeout or authorization cancelled".to_string()))?;
+    let code = code_receiver.lock().unwrap().clone().ok_or_else(|| {
+        AppError::AuthError("OAuth timeout or authorization cancelled".to_string())
+    })?;
 
     let account_id = exchange_code_for_token(&code, &pool).await?;
 
@@ -107,13 +109,36 @@ async fn exchange_code_for_token(code: &str, pool: &SqlitePool) -> Result<i64, A
         expires_in: Option<i64>,
         token_type: String,
     }
+    println!("got response from google about token try to deserialize");
 
-    let token: TokenResponse = response
-        .json()
-        .await
-        .map_err(|e| AppError::NetworkError(e.to_string()))?;
+    if response.status() != reqwest::StatusCode::OK {
+        #[derive(Deserialize)]
+        struct GoogleError {
+            message: String,
+        }
 
-    let token_duration = TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
+        let owned_status = response.status().to_owned();
+        let error = response.text().await.map_err(|e| {
+            AppError::Unknown(format!(
+                "Error decoding google error {} {}",
+                owned_status,
+                e.to_string()
+            ))
+        })?;
+
+        return Err(AppError::Unknown(format!("Error {}", error.to_string())));
+    }
+
+    let token: TokenResponse = response.json().await.map_err(|e| {
+        AppError::NetworkError(format!(
+            "Failed to deserialize token response {}",
+            e.to_string()
+        ))
+    })?;
+
+    let token_duration =
+        TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
+    println!("got access token {}", token.access_token);
 
     let now = Utc::now();
 
@@ -129,6 +154,8 @@ async fn exchange_code_for_token(code: &str, pool: &SqlitePool) -> Result<i64, A
 
     let encrypted = encrypt_credentials(&credentials_json)
         .map_err(|e| AppError::EncryptionError(e.to_string()))?;
+
+    println!("try to get email");
 
     let email = get_user_email(&token.access_token)
         .await
@@ -174,7 +201,8 @@ pub async fn complete_google_oauth(
         .await
         .map_err(|e| AppError::NetworkError(e.to_string()))?;
 
-    let token_duration = TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
+    let token_duration =
+        TimeDelta::try_seconds((token.expires_in.unwrap_or(0) - 300).max(0)).unwrap_or_default();
     let now = Utc::now();
 
     let credentials = GoogleDriveCredentials {
@@ -223,8 +251,8 @@ pub async fn upload_service_account(
     let _service_account: serde_json::Value = serde_json::from_str(&json_content)
         .map_err(|e| AppError::SerializationError(format!("Invalid JSON: {}", e)))?;
 
-    let encrypted = encrypt_credentials(&json_content)
-        .map_err(|e| AppError::EncryptionError(e.to_string()))?;
+    let encrypted =
+        encrypt_credentials(&json_content).map_err(|e| AppError::EncryptionError(e.to_string()))?;
 
     let email = _service_account
         .get("client_email")
