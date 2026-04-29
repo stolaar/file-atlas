@@ -14,6 +14,7 @@ pub async fn search_files(pool: &Pool<Sqlite>, query: SearchQuery) -> Result<Vec
         WHERE f.id IN (
             SELECT rowid FROM files_fts WHERE files_fts MATCH ?
         )
+        AND f.file_name NOT LIKE '.%'
         "#
     );
 

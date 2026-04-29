@@ -108,6 +108,7 @@ pub async fn get_recent_files(
         FROM files f
         INNER JOIN storage_units s ON f.storage_unit_id = s.id
         WHERE (f.parent_file_path = s.root_path OR (f.parent_file_path IS NULL AND s.connector_type != 'local'))
+        AND f.file_name NOT LIKE '.%'
         "#
     );
 
@@ -227,6 +228,7 @@ pub async fn get_folder_children(
         WHERE f.storage_unit_id = ?
         AND f.parent_file_path = ?
         AND f.id != ?
+        AND f.file_name NOT LIKE '.%'
         "#
     );
 
