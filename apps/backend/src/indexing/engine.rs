@@ -1,11 +1,11 @@
+
 use sqlx::{Pool, Sqlite};
 use tauri::{Window, Emitter};
-use crate::connectors::traits::{StorageConnector};
+use tokio::sync::mpsc;
+use crate::connectors::traits::{FileEntry, StorageConnector};
 use crate::db::{storage_units, files};
 use crate::db::models::IndexingProgress;
 use crate::error::Result;
-
-const BATCH_SIZE: usize = 1000;
 
 pub async fn index_storage_unit(
     pool: &Pool<Sqlite>,
@@ -13,6 +13,8 @@ pub async fn index_storage_unit(
     connector: Box<dyn StorageConnector>,
     window: Window,
 ) -> Result<()> {
+    let (tx, mut rx) = mpsc::channel::<FileEntry>(1000);
+
     let storage_unit = storage_units::get_storage_unit(pool, storage_unit_id).await?;
     let excluded_paths = storage_units::get_excluded_paths(pool, storage_unit_id).await?;
 
@@ -27,26 +29,47 @@ pub async fn index_storage_unit(
 
     emit_progress(&window, storage_unit_id, 0, 0, "Starting indexing...").await;
 
-    let all_files = connector.list_files(&storage_unit.root_path, &exclusion_patterns).await?;
+    let list_task = tokio::spawn(async move {
+        connector.list_files(storage_unit.root_path, &exclusion_patterns, tx).await
+    });
 
-    let total_files = all_files.len() as i64;
     let mut indexed_files = 0i64;
+    let mut batch = Vec::with_capacity(100);
 
-    for chunk in all_files.chunks(BATCH_SIZE) {
-        files::insert_file_batch(pool, storage_unit_id, chunk).await?;
+    while let Some(file_entry) = rx.recv().await {
+        batch.push(file_entry);
 
-        indexed_files += chunk.len() as i64;
+        if batch.len() >= 100 {
+            files::insert_file_batch(pool, storage_unit_id, &batch).await?;
 
-        let current_path = chunk.last()
+            indexed_files += batch.len() as i64;
+
+            let current_path = batch.last()
+                .map(|f| f.path.clone())
+                .unwrap_or_default();
+
+            emit_progress(&window, storage_unit_id, indexed_files, indexed_files, &current_path).await;
+            batch.clear();
+        }
+    }
+
+    if !batch.is_empty() {
+        files::insert_file_batch(pool, storage_unit_id, &batch).await?;
+
+        indexed_files += batch.len() as i64;
+
+        let current_path = batch.last()
             .map(|f| f.path.clone())
             .unwrap_or_default();
 
-        emit_progress(&window, storage_unit_id, total_files, indexed_files, &current_path).await;
+        emit_progress(&window, storage_unit_id, indexed_files, indexed_files, &current_path).await;
     }
+
+    list_task.await.map_err(|e| crate::error::AppError::Unknown(e.to_string()))??;
 
     storage_units::update_last_indexed(pool, storage_unit_id).await?;
 
-    emit_progress(&window, storage_unit_id, total_files, indexed_files, "Completed").await;
+    emit_progress(&window, storage_unit_id, indexed_files, indexed_files, "Completed").await;
 
     Ok(())
 }

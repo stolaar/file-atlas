@@ -11,7 +11,9 @@ import {
   Database,
   FileSpreadsheet,
   FileJson,
-  Settings
+  Settings,
+  HardDrive,
+  Cloud
 } from 'lucide-react'
 import type { SearchResult } from '@/types/search'
 import { openFile } from '@/services/fileOpen'
@@ -23,7 +25,7 @@ interface FileItemProps {
 }
 
 export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemProps) {
-  const { file, storage_unit_name } = result
+  const { file, storage_unit_name, storage_unit_type } = result
 
   const formatSize = (bytes: number): string => {
     if (bytes === 0) return '0 B'
@@ -101,6 +103,13 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
     return iconMap[ext] || { Icon: File, color: 'text-gray-500' }
   }
 
+  const getStorageIcon = (storageType: string) => {
+    if (storageType === 'gdrive') {
+      return { Icon: Cloud, color: 'text-blue-400' }
+    }
+    return { Icon: HardDrive, color: 'text-gray-400' }
+  }
+
   const handleClick = () => {
     if (file.is_directory && onFolderClick) {
       onFolderClick(file.id)
@@ -128,6 +137,8 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
     ? { Icon: Folder, color: 'text-blue-500' }
     : getFileIcon(file.file_extension)
 
+  const storageIcon = getStorageIcon(storage_unit_type)
+
   if (viewMode === 'grid') {
     return (
       <div
@@ -137,11 +148,16 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
       >
-        <div
-          className="mb-4 cursor-pointer transition-transform duration-300 group-hover:scale-110 p-3 rounded-lg bg-gradient-to-br from-background/50 to-background/30 shadow-lg"
-          onClick={!file.is_directory ? handleOpenFile : undefined}
-        >
-          <Icon className={`h-12 w-12 ${color}`} />
+        <div className="relative mb-4">
+          <div
+            className="cursor-pointer transition-transform duration-300 group-hover:scale-110 p-3 rounded-lg bg-gradient-to-br from-background/50 to-background/30 shadow-lg"
+            onClick={!file.is_directory ? handleOpenFile : undefined}
+          >
+            <Icon className={`h-12 w-12 ${color}`} />
+          </div>
+          <div className="absolute -top-1 -right-1 p-1 rounded-full bg-background/90 border border-white/10 shadow-sm">
+            <storageIcon.Icon className={`h-3 w-3 ${storageIcon.color}`} />
+          </div>
         </div>
         <div className="w-full text-center space-y-2">
           <div className="flex items-center justify-center gap-2 flex-wrap">
@@ -168,11 +184,16 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
     >
-      <div
-        className="mt-1 cursor-pointer transition-transform duration-300 group-hover:scale-110 p-2 rounded-lg bg-gradient-to-br from-background/50 to-background/30"
-        onClick={!file.is_directory ? handleOpenFile : undefined}
-      >
-        <Icon className={`h-6 w-6 ${color}`} />
+      <div className="relative mt-1">
+        <div
+          className="cursor-pointer transition-transform duration-300 group-hover:scale-110 p-2 rounded-lg bg-gradient-to-br from-background/50 to-background/30"
+          onClick={!file.is_directory ? handleOpenFile : undefined}
+        >
+          <Icon className={`h-6 w-6 ${color}`} />
+        </div>
+        <div className="absolute -top-0.5 -right-0.5 p-0.5 rounded-full bg-background/90 border border-white/10 shadow-sm">
+          <storageIcon.Icon className={`h-2.5 w-2.5 ${storageIcon.color}`} />
+        </div>
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
@@ -185,7 +206,10 @@ export function FileItem({ result, onFolderClick, viewMode = 'list' }: FileItemP
         </div>
         <p className="text-sm text-muted-foreground truncate mb-2">{file.file_path}</p>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="font-medium">{storage_unit_name}</span>
+          <div className="flex items-center gap-1.5">
+            <storageIcon.Icon className={`h-3 w-3 ${storageIcon.color}`} />
+            <span className="font-medium">{storage_unit_name}</span>
+          </div>
           <span className="opacity-50">•</span>
           <span>{formatSize(file.size_bytes)}</span>
           <span className="opacity-50">•</span>

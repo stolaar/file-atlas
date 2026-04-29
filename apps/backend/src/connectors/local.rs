@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use std::path::Path;
-use walkdir::{WalkDir};
+use walkdir::WalkDir;
 use crate::connectors::traits::{StorageConnector, FileEntry};
 use crate::error::{Result, AppError};
 
@@ -99,8 +99,11 @@ impl StorageConnector for LocalConnector {
         Ok(())
     }
 
-    async fn list_files(&self, root_path: &str, excluded_patterns: &[String]) -> Result<Vec<FileEntry>> {
-        let root = Path::new(root_path);
+    async fn list_files(&self, root_path: String, excluded_patterns: &[String], tx: tokio::sync::mpsc::Sender<FileEntry>) -> Result<()> {
+        let patterns = excluded_patterns.to_vec();
+        let root_owned = root_path.clone();
+
+        let root = Path::new(&root_path);
 
         if !root.exists() {
             return Err(AppError::ConnectorValidation(
@@ -114,25 +117,34 @@ impl StorageConnector for LocalConnector {
             ));
         }
 
-        let mut files = Vec::new();
+        tokio::task::spawn_blocking(move || {
+            let connector = LocalConnector::new();
+            let root = Path::new(&root_owned);
 
-        for entry in WalkDir::new(root)
-            .follow_links(false)
-            .into_iter()
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                !self.should_exclude(&e.path().to_string_lossy(), excluded_patterns)
-            })
-        {
-            match Self::path_to_file_entry(entry.path()) {
-                Ok(file_entry) => files.push(file_entry),
-                Err(e) => {
-                    eprintln!("Error processing {}: {}", entry.path().display(), e);
+            for entry in WalkDir::new(root)
+                .follow_links(false)
+                .into_iter()
+                .filter_map(|e| e.ok())
+                .filter(|e| {
+                    !connector.should_exclude(&e.path().to_string_lossy(), &patterns)
+                })
+            {
+                match LocalConnector::path_to_file_entry(entry.path()) {
+                    Ok(file_entry) => {
+                        if tx.blocking_send(file_entry).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Error processing {}: {}", entry.path().display(), e);
+                    }
                 }
             }
-        }
+        })
+        .await
+        .map_err(|e| AppError::ConnectorValidation(format!("Task join error: {}", e)))?;
 
-        Ok(files)
+        Ok(())
     }
 
     async fn get_file_metadata(&self, path: &str) -> Result<FileEntry> {

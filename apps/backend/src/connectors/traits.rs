@@ -24,7 +24,7 @@ pub trait StorageConnector: Send + Sync {
 
     async fn validate(&self) -> Result<()>;
 
-    async fn list_files(&self, root_path: &str, excluded_patterns: &[String]) -> Result<Vec<FileEntry>>;
+    async fn list_files(&self, root_path: String, excluded_patterns: &[String], tx: tokio::sync::mpsc::Sender<FileEntry>) -> Result<()>;
 
     #[allow(dead_code)]
     async fn get_file_metadata(&self, path: &str) -> Result<FileEntry>;

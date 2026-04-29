@@ -34,7 +34,7 @@ impl GoogleDriveConnector {
         &self,
         folder_id: &str,
         excluded_patterns: &[String],
-        collected_files: &mut Vec<FileEntry>,
+        tx: &tokio::sync::mpsc::Sender<FileEntry>,
         visited_folders: &mut HashSet<String>,
     ) -> Result<()> {
         if visited_folders.contains(folder_id) {
@@ -122,7 +122,7 @@ impl GoogleDriveConnector {
                         Box::pin(self.list_files_recursive(
                             &file_id,
                             excluded_patterns,
-                            collected_files,
+                            tx,
                             visited_folders,
                         ))
                         .await?;
@@ -150,7 +150,7 @@ impl GoogleDriveConnector {
                             .and_then(|ext| ext.to_str())
                             .map(|s| s.to_string());
 
-                        collected_files.push(FileEntry {
+                        let file_entry = FileEntry {
                             path: file_id.clone(),
                             name: file_name,
                             extension,
@@ -161,7 +161,11 @@ impl GoogleDriveConnector {
                             permissions: "read".to_string(),
                             mime_type: Some(mime_type),
                             parent_file_path: Some(folder_id.to_string()),
-                        });
+                        };
+
+                        if tx.send(file_entry).await.is_err() {
+                            return Ok(());
+                        }
                     }
                 }
             }
@@ -198,25 +202,24 @@ impl StorageConnector for GoogleDriveConnector {
         Ok(())
     }
 
-    async fn list_files(&self, root_path: &str, excluded_patterns: &[String]) -> Result<Vec<FileEntry>> {
-        let mut collected_files = Vec::new();
+    async fn list_files(&self, root_path: String, excluded_patterns: &[String], tx: tokio::sync::mpsc::Sender<FileEntry>) -> Result<()> {
         let mut visited_folders = HashSet::new();
 
         let folder_id_to_use = if root_path.is_empty() || root_path == "/" {
             &self.folder_id
         } else {
-            root_path
+            &root_path
         };
 
         self.list_files_recursive(
             folder_id_to_use,
             excluded_patterns,
-            &mut collected_files,
+            &tx,
             &mut visited_folders,
         )
         .await?;
 
-        Ok(collected_files)
+        Ok(())
     }
 
     async fn get_file_metadata(&self, file_id: &str) -> Result<FileEntry> {
