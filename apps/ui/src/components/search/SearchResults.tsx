@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { FileItem } from './FileItem'
 import { SearchFilters } from './SearchFilters'
 import type { SearchFilters as SearchFiltersType } from '@/types/search'
@@ -11,13 +11,18 @@ interface SearchResultsProps {
 }
 
 export function SearchResults({ query }: SearchResultsProps) {
-  const [openFolderId, setOpenFolderId] = useState<number | null>(null)
+  const [openFolderIds, setOpenFolderId] = useState<number[]>([])
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [filters, setFilters] = useState<Partial<SearchFiltersType>>({
     storage_unit_ids: undefined,
     file_extensions: undefined,
   })
   const loadMoreRef = useRef<HTMLDivElement>(null)
+
+  const openFolderId = useMemo(() => {
+    return openFolderIds[Math.max(openFolderIds.length - 1, 0)] ?? null;
+  }, [openFolderIds])
+
 
   const searchResultsQuery = useSearch({ query }, filters, query.length > 0)
   const recentFilesQuery = useRecentFiles(filters)
@@ -28,11 +33,17 @@ export function SearchResults({ query }: SearchResultsProps) {
   const folderChildren = folderChildrenQuery.data?.pages.flat() || []
 
   const handleFolderClick = (fileId: number) => {
-    setOpenFolderId(fileId)
+    setOpenFolderId((prev) => {
+      return [...prev, fileId];
+    })
   }
 
   const handleBack = () => {
-    setOpenFolderId(null)
+    setOpenFolderId((prev) => {
+      const copy = [...prev];
+      copy.pop()
+      return copy;
+    })
   }
 
   useEffect(() => {
