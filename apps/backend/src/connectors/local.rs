@@ -118,7 +118,6 @@ impl StorageConnector for LocalConnector {
         }
 
         tokio::task::spawn_blocking(move || {
-            let connector = LocalConnector::new();
             let root = Path::new(&root_owned);
 
             for entry in WalkDir::new(root)
@@ -126,10 +125,10 @@ impl StorageConnector for LocalConnector {
                 .into_iter()
                 .filter_map(|e| e.ok())
                 .filter(|e| {
-                    !connector.should_exclude(&e.path().to_string_lossy(), &patterns)
+                    !Self.should_exclude(&e.path().to_string_lossy(), &patterns)
                 })
             {
-                match LocalConnector::path_to_file_entry(entry.path()) {
+                match Self::path_to_file_entry(entry.path()) {
                     Ok(file_entry) => {
                         if tx.blocking_send(file_entry).is_err() {
                             break;
