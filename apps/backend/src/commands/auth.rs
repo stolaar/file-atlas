@@ -112,10 +112,6 @@ async fn exchange_code_for_token(code: &str, pool: &SqlitePool) -> Result<i64, A
     println!("got response from google about token try to deserialize");
 
     if response.status() != reqwest::StatusCode::OK {
-        #[derive(Deserialize)]
-        struct GoogleError {
-            message: String,
-        }
 
         let owned_status = response.status().to_owned();
         let error = response.text().await.map_err(|e| {

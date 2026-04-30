@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use walkdir::WalkDir;
 use crate::connectors::traits::{StorageConnector, FileEntry};
@@ -78,7 +79,7 @@ impl LocalConnector {
             path: path.to_string_lossy().to_string(),
             name,
             extension,
-            size_bytes: metadata.len() as i64,
+            size_bytes: metadata.size() as i64,
             modified_at,
             created_at,
             is_directory: metadata.is_dir(),
