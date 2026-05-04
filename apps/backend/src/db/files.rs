@@ -1,6 +1,7 @@
 use sqlx::{Pool, Sqlite};
 use crate::error::Result;
 use crate::connectors::traits::FileEntry;
+use crate::db::models::FileMetadata;
 
 pub async fn insert_file_batch(
     pool: &Pool<Sqlite>,
@@ -108,7 +109,6 @@ pub async fn get_recent_files(
         FROM files f
         INNER JOIN storage_units s ON f.storage_unit_id = s.id
         WHERE (f.parent_file_path = s.root_path OR (f.parent_file_path IS NULL AND s.connector_type != 'local'))
-        AND f.file_name NOT LIKE '.%'
         "#
     );
 
@@ -285,4 +285,110 @@ pub async fn get_folder_children(
         .collect();
 
     Ok(results)
+}
+
+pub async fn insert_file_batch_metadata(
+    pool: &Pool<Sqlite>,
+    files: &[FileMetadata],
+) -> Result<()> {
+    if files.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = pool.begin().await?;
+
+    for file in files {
+        sqlx::query(
+            r#"
+            INSERT INTO files (
+                storage_unit_id, file_path, file_name, file_extension,
+                size_bytes, modified_at, created_at, is_directory,
+                permissions, mime_type, parent_file_path
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(storage_unit_id, file_path) DO UPDATE SET
+                file_name = excluded.file_name,
+                file_extension = excluded.file_extension,
+                size_bytes = excluded.size_bytes,
+                modified_at = excluded.modified_at,
+                is_directory = excluded.is_directory,
+                permissions = excluded.permissions,
+                mime_type = excluded.mime_type,
+                parent_file_path = excluded.parent_file_path,
+                indexed_at = CURRENT_TIMESTAMP
+            "#
+        )
+        .bind(file.storage_unit_id)
+        .bind(&file.file_path)
+        .bind(&file.file_name)
+        .bind(&file.file_extension)
+        .bind(file.size_bytes)
+        .bind(file.modified_at)
+        .bind(file.created_at)
+        .bind(file.is_directory)
+        .bind(&file.permissions)
+        .bind(&file.mime_type)
+        .bind(&file.parent_file_path)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+
+    Ok(())
+}
+
+pub async fn delete_file_by_path(
+    pool: &Pool<Sqlite>,
+    storage_unit_id: i64,
+    file_path: &str,
+) -> Result<()> {
+    sqlx::query("DELETE FROM files WHERE storage_unit_id = ? AND file_path = ?")
+        .bind(storage_unit_id)
+        .bind(file_path)
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn delete_files_by_paths(
+    pool: &Pool<Sqlite>,
+    storage_unit_id: i64,
+    file_paths: &[String],
+) -> Result<()> {
+    if file_paths.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = pool.begin().await?;
+
+    for file_path in file_paths {
+        sqlx::query("DELETE FROM files WHERE storage_unit_id = ? AND file_path = ?")
+            .bind(storage_unit_id)
+            .bind(file_path)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    tx.commit().await?;
+
+    Ok(())
+}
+
+pub async fn update_file_path(
+    pool: &Pool<Sqlite>,
+    storage_unit_id: i64,
+    old_path: &str,
+    new_path: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE files SET file_path = ?, indexed_at = CURRENT_TIMESTAMP WHERE storage_unit_id = ? AND file_path = ?"
+    )
+    .bind(new_path)
+    .bind(storage_unit_id)
+    .bind(old_path)
+    .execute(pool)
+    .await?;
+
+    Ok(())
 }

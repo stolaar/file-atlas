@@ -35,12 +35,13 @@ pub async fn create_storage_unit(
         .unwrap_or_else(|| "{}".to_string());
 
     let id = sqlx::query(
-        "INSERT INTO storage_units (name, connector_type, root_path, config) VALUES (?, ?, ?, ?)"
+        "INSERT INTO storage_units (name, connector_type, root_path, config, watcher_enabled) VALUES (?, ?, ?, ?, ?)"
     )
     .bind(&data.name)
     .bind(&data.connector_type)
     .bind(&data.root_path)
     .bind(&config)
+    .bind(true)
     .execute(pool)
     .await?
     .last_insert_rowid();

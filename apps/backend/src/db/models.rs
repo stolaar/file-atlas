@@ -13,6 +13,10 @@ pub struct StorageUnit {
     pub status: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub watcher_enabled: bool,
+    pub is_available: bool,
+    pub last_checked_at: Option<DateTime<Utc>>,
+    pub availability_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
